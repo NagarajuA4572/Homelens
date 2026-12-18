@@ -162,6 +162,7 @@ export function parseGoogleLocationResult(result, latOverride = null, lngOverrid
     getComponent(['postal_town']) ||
     getComponent(['administrative_area_level_3']) ||
     getComponent(['administrative_area_level_2']) ||
+    getComponent(['sublocality_level_1']) ||
     '';
 
   const district = getComponent(['administrative_area_level_2', 'administrative_area_level_3']) || '';
@@ -189,7 +190,8 @@ export function parseGoogleLocationResult(result, latOverride = null, lngOverrid
   const streetBuilding = [placeName, premise, roadPart].filter(Boolean).join(', ');
   const suggestedAddress =
     streetParts.join(', ') ||
-    (formattedAddress ? formattedAddress.split(',').slice(0, 3).join(',').trim() : '');
+    formattedAddress ||
+    '';
 
   return {
     latitude: Number.isFinite(lat) ? parseFloat(lat.toFixed(6)) : null,

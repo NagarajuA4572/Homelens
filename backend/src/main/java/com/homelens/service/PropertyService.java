@@ -66,6 +66,24 @@ public class PropertyService {
                 .orElseThrow(() -> new UsernameNotFoundException("User not found with email: " + ownerEmail));
 
         validateCoordinates(request.getLatitude(), request.getLongitude());
+        boolean hasCoordinates = request.getLatitude() != null && request.getLongitude() != null;
+
+        String rawAddress = trimToNull(request.getAddress());
+        String rawCity = trimToNull(request.getCity());
+        String rawState = trimToNull(request.getState());
+        String formattedAddr = trimToNull(request.getFormattedAddress());
+
+        if (!hasCoordinates && (rawAddress == null || rawCity == null || rawState == null)) {
+            throw new IllegalArgumentException("Address, city, and state are required when no map location is pinned.");
+        }
+
+        String resolvedAddress = rawAddress != null
+                ? rawAddress
+                : (formattedAddr != null
+                        ? formattedAddr
+                        : String.format("Pinned Location (%.5f, %.5f)", request.getLatitude(), request.getLongitude()));
+        String resolvedCity = rawCity != null ? rawCity : "";
+        String resolvedState = rawState != null ? rawState : "";
 
         BigDecimal rent = request.getMonthlyRent() != null ? request.getMonthlyRent() : BigDecimal.ZERO;
         BigDecimal electricity = request.getElectricityCharges() != null ? request.getElectricityCharges() : BigDecimal.ZERO;
@@ -93,14 +111,14 @@ public class PropertyService {
                 .distanceSchoolKm(request.getDistanceSchoolKm())
                 .distanceMetroKm(request.getDistanceMetroKm())
                 .distanceBusStopKm(request.getDistanceBusStopKm())
-                .address(request.getAddress().trim())
-                .city(request.getCity().trim())
-                .state(request.getState().trim())
+                .address(resolvedAddress)
+                .city(resolvedCity)
+                .state(resolvedState)
                 .postalCode(trimToNull(request.getPostalCode()))
                 .latitude(request.getLatitude())
                 .longitude(request.getLongitude())
                 .googlePlaceId(trimToNull(request.getGooglePlaceId()))
-                .formattedAddress(trimToNull(request.getFormattedAddress()))
+                .formattedAddress(formattedAddr)
                 .owner(owner)
                 .build();
 
@@ -207,6 +225,11 @@ public class PropertyService {
             property.setLongitude(null);
             property.setGooglePlaceId(null);
             property.setFormattedAddress(null);
+            if (trimToNull(property.getAddress()) == null
+                    || trimToNull(property.getCity()) == null
+                    || trimToNull(property.getState()) == null) {
+                throw new IllegalArgumentException("Address, city, and state are required when removing the map location.");
+            }
         } else {
             validateCoordinates(request.getLatitude(), request.getLongitude());
             if (request.getLatitude() != null && request.getLongitude() != null) {

@@ -15,6 +15,7 @@ export default function GoogleMapsLocationModal({
   initialLongitude,
   initialSearchText = '',
   existingAddress = {},
+  hasManualEdits = false,
 }) {
   const mapContainerRef = useRef(null);
   const searchInputRef = useRef(null);
@@ -31,7 +32,8 @@ export default function GoogleMapsLocationModal({
   const [overwriteConsent, setOverwriteConsent] = useState(false);
 
   const hasManualConflicts = Boolean(
-    selectedLocation &&
+    hasManualEdits &&
+      selectedLocation &&
       ((existingAddress.address?.trim() &&
         selectedLocation.suggestedAddress &&
         existingAddress.address.trim().toLowerCase() !==
@@ -140,12 +142,18 @@ export default function GoogleMapsLocationModal({
 
         const map = new maps.Map(mapContainerRef.current, {
           center: startCenter,
-          zoom: hasInitial ? 16 : 12,
+          zoom: hasInitial ? 15 : 11,
           mapTypeControl: true,
           streetViewControl: false,
           fullscreenControl: true,
           zoomControl: true,
         });
+
+        setTimeout(() => {
+          if (!cancelled && mapRef.current && window.google?.maps?.event) {
+            window.google.maps.event.trigger(mapRef.current, 'resize');
+          }
+        }, 120);
 
         mapRef.current = map;
         geocoderRef.current = new maps.Geocoder();
@@ -275,7 +283,8 @@ export default function GoogleMapsLocationModal({
     if (!selectedLocation || !isValidCoordinates(selectedLocation.latitude, selectedLocation.longitude)) {
       return;
     }
-    onConfirm(selectedLocation, { overwriteExisting: overwriteConsent });
+    const shouldOverwrite = !hasManualConflicts || overwriteConsent;
+    onConfirm(selectedLocation, { overwriteExisting: shouldOverwrite });
   };
 
   return (

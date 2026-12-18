@@ -51,13 +51,10 @@ public class CreatePropertyRequest {
     private Double distanceMetroKm;
     private Double distanceBusStopKm;
 
-    @NotBlank(message = "Address is required")
     private String address;
 
-    @NotBlank(message = "City is required")
     private String city;
 
-    @NotBlank(message = "State is required")
     private String state;
 
     private String postalCode;
@@ -320,5 +317,16 @@ public class CreatePropertyRequest {
     @AssertTrue(message = "Both latitude and longitude must be provided together")
     public boolean isCoordinatePairComplete() {
         return (latitude == null && longitude == null) || (latitude != null && longitude != null);
+    }
+
+    @JsonIgnore
+    @AssertTrue(message = "Address, city, and state are required when no map location is pinned")
+    public boolean isManualAddressPresentWhenNoCoordinates() {
+        if (latitude != null && longitude != null) {
+            return true;
+        }
+        return address != null && !address.trim().isEmpty()
+                && city != null && !city.trim().isEmpty()
+                && state != null && !state.trim().isEmpty();
     }
 }

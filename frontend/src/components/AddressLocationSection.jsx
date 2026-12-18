@@ -93,21 +93,27 @@ export default function AddressLocationSection({
 
       <div className="form-grid-2">
         <div className="form-group full-span">
-          <label>Complete Street Address *</label>
+          <label>
+            Complete Street Address {hasPinnedLocation ? '(Auto-filled / Optional)' : '*'}
+          </label>
           <input
             type="text"
-            required
-            placeholder="House/Flat No., Building Name, Street, Landmark"
+            required={!hasPinnedLocation}
+            placeholder={
+              hasPinnedLocation
+                ? 'Auto-filled from map pin (optional to edit)'
+                : 'House/Flat No., Building Name, Street, Landmark'
+            }
             value={values.address || ''}
             onChange={(e) => onFieldChange('address', e.target.value)}
           />
         </div>
 
         <div className="form-group">
-          <label>City *</label>
+          <label>City {hasPinnedLocation ? '(Auto-filled / Optional)' : '*'}</label>
           <input
             type="text"
-            required
+            required={!hasPinnedLocation}
             placeholder="e.g. Bengaluru"
             value={values.city || ''}
             onChange={(e) => onFieldChange('city', e.target.value)}
@@ -115,10 +121,10 @@ export default function AddressLocationSection({
         </div>
 
         <div className="form-group">
-          <label>State *</label>
+          <label>State {hasPinnedLocation ? '(Auto-filled / Optional)' : '*'}</label>
           <input
             type="text"
-            required
+            required={!hasPinnedLocation}
             placeholder="e.g. Karnataka"
             value={values.state || ''}
             onChange={(e) => onFieldChange('state', e.target.value)}

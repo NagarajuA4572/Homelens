@@ -64,6 +64,8 @@ export default function OwnerDashboardPage() {
   const [mapModalInitialSearch, setMapModalInitialSearch] = useState('');
   const [createAddressMismatch, setCreateAddressMismatch] = useState(false);
   const [editAddressMismatch, setEditAddressMismatch] = useState(false);
+  const [createManualAddressEdited, setCreateManualAddressEdited] = useState(false);
+  const [editManualAddressEdited, setEditManualAddressEdited] = useState(false);
 
   // Photo management state
   const [managingPhotosProperty, setManagingPhotosProperty] = useState(null);
@@ -202,6 +204,7 @@ export default function OwnerDashboardPage() {
       setMsg(`Property "${created.title}" successfully registered!`);
       setFormData(initialForm);
       setCreateAddressMismatch(false);
+      setCreateManualAddressEdited(false);
       setActiveTab('my-properties');
     } catch (err) {
       setError(err.response?.data?.message || 'Could not register property.');
@@ -245,10 +248,15 @@ export default function OwnerDashboardPage() {
       clearMapLocation: false,
     });
     setEditAddressMismatch(false);
+    setEditManualAddressEdited(
+      Boolean(prop.address || prop.city || prop.state) &&
+        !isValidCoordinates(prop.latitude, prop.longitude)
+    );
   };
 
   const handleAddressFieldChange = (target, field, value) => {
     if (target === 'create') {
+      setCreateManualAddressEdited(true);
       setFormData((prev) => {
         if (isValidCoordinates(prev.latitude, prev.longitude)) {
           setCreateAddressMismatch(true);
@@ -256,6 +264,7 @@ export default function OwnerDashboardPage() {
         return { ...prev, [field]: value };
       });
     } else if (target === 'edit') {
+      setEditManualAddressEdited(true);
       setEditFormData((prev) => {
         if (prev && isValidCoordinates(prev.latitude, prev.longitude)) {
           setEditAddressMismatch(true);
@@ -296,9 +305,11 @@ export default function OwnerDashboardPage() {
     if (mapModalTarget === 'create') {
       setFormData((prev) => applyLocationToState(prev, locationData, overwriteExisting));
       setCreateAddressMismatch(false);
+      setCreateManualAddressEdited(false);
     } else if (mapModalTarget === 'edit') {
       setEditFormData((prev) => (prev ? applyLocationToState(prev, locationData, overwriteExisting) : prev));
       setEditAddressMismatch(false);
+      setEditManualAddressEdited(false);
     }
     setMapModalTarget(null);
   };
@@ -1297,6 +1308,7 @@ export default function OwnerDashboardPage() {
         initialLatitude={mapModalTarget === 'edit' ? editFormData?.latitude : formData.latitude}
         initialLongitude={mapModalTarget === 'edit' ? editFormData?.longitude : formData.longitude}
         initialSearchText={mapModalInitialSearch}
+        hasManualEdits={mapModalTarget === 'edit' ? editManualAddressEdited : createManualAddressEdited}
         existingAddress={
           mapModalTarget === 'edit'
             ? {

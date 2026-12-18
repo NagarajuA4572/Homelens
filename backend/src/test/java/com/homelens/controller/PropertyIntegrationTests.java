@@ -351,5 +351,37 @@ class PropertyIntegrationTests {
                 .andExpect(jsonPath("$.googlePlaceId").value(nullValue()))
                 .andExpect(jsonPath("$.formattedAddress").value(nullValue()))
                 .andExpect(jsonPath("$.address").value("100 Feet Road, Indiranagar"));
+
+        // 8. Creating property WITH pinned coordinates and WITHOUT manual address/city/state succeeds
+        CreatePropertyRequest pinnedOnlyReq = new CreatePropertyRequest();
+        pinnedOnlyReq.setTitle("Map-Only Pinned Studio");
+        pinnedOnlyReq.setMonthlyRent(new BigDecimal("19000.00"));
+        pinnedOnlyReq.setBhkType("1 BHK");
+        pinnedOnlyReq.setPropertyType(PropertyType.GATED_COMMUNITY);
+        pinnedOnlyReq.setLatitude(12.9352);
+        pinnedOnlyReq.setLongitude(77.6245);
+        pinnedOnlyReq.setFormattedAddress("Koramangala 4th Block, Bengaluru, Karnataka, India");
+
+        mockMvc.perform(post("/api/properties")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(pinnedOnlyReq)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.latitude").value(12.9352))
+                .andExpect(jsonPath("$.longitude").value(77.6245))
+                .andExpect(jsonPath("$.address").value("Koramangala 4th Block, Bengaluru, Karnataka, India"));
+
+        // 9. Creating property WITHOUT coordinates AND without manual address/city/state is rejected
+        CreatePropertyRequest noLocationReq = new CreatePropertyRequest();
+        noLocationReq.setTitle("Missing Both Location Types");
+        noLocationReq.setMonthlyRent(new BigDecimal("15000.00"));
+        noLocationReq.setBhkType("1 RK");
+        noLocationReq.setPropertyType(PropertyType.INDIVIDUAL_HOUSE);
+
+        mockMvc.perform(post("/api/properties")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(noLocationReq)))
+                .andExpect(status().isBadRequest());
     }
 }
