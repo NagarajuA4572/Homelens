@@ -4,10 +4,12 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.homelens.model.ListingType;
 import com.homelens.model.PropertyStatus;
 import com.homelens.model.PropertyType;
 
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -61,6 +63,8 @@ public class CreatePropertyRequest {
     private String postalCode;
     private Double latitude;
     private Double longitude;
+    private String googlePlaceId;
+    private String formattedAddress;
 
     private List<String> initialImages = new ArrayList<>();
 
@@ -282,5 +286,39 @@ public class CreatePropertyRequest {
 
     public void setInitialImages(List<String> initialImages) {
         this.initialImages = initialImages;
+    }
+
+    public String getGooglePlaceId() {
+        return googlePlaceId;
+    }
+
+    public void setGooglePlaceId(String googlePlaceId) {
+        this.googlePlaceId = googlePlaceId;
+    }
+
+    public String getFormattedAddress() {
+        return formattedAddress;
+    }
+
+    public void setFormattedAddress(String formattedAddress) {
+        this.formattedAddress = formattedAddress;
+    }
+
+    @JsonIgnore
+    @AssertTrue(message = "Latitude must be between -90 and 90")
+    public boolean isLatitudeInRange() {
+        return latitude == null || (!Double.isNaN(latitude) && !Double.isInfinite(latitude) && latitude >= -90.0 && latitude <= 90.0);
+    }
+
+    @JsonIgnore
+    @AssertTrue(message = "Longitude must be between -180 and 180")
+    public boolean isLongitudeInRange() {
+        return longitude == null || (!Double.isNaN(longitude) && !Double.isInfinite(longitude) && longitude >= -180.0 && longitude <= 180.0);
+    }
+
+    @JsonIgnore
+    @AssertTrue(message = "Both latitude and longitude must be provided together")
+    public boolean isCoordinatePairComplete() {
+        return (latitude == null && longitude == null) || (latitude != null && longitude != null);
     }
 }

@@ -2,9 +2,12 @@ package com.homelens.dto;
 
 import java.math.BigDecimal;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.homelens.model.ListingType;
 import com.homelens.model.PropertyStatus;
 import com.homelens.model.PropertyType;
+
+import jakarta.validation.constraints.AssertTrue;
 
 public class UpdatePropertyRequest {
 
@@ -34,6 +37,9 @@ public class UpdatePropertyRequest {
     private String postalCode;
     private Double latitude;
     private Double longitude;
+    private String googlePlaceId;
+    private String formattedAddress;
+    private Boolean clearMapLocation;
 
     public UpdatePropertyRequest() {
     }
@@ -245,5 +251,47 @@ public class UpdatePropertyRequest {
 
     public void setLongitude(Double longitude) {
         this.longitude = longitude;
+    }
+
+    public String getGooglePlaceId() {
+        return googlePlaceId;
+    }
+
+    public void setGooglePlaceId(String googlePlaceId) {
+        this.googlePlaceId = googlePlaceId;
+    }
+
+    public String getFormattedAddress() {
+        return formattedAddress;
+    }
+
+    public void setFormattedAddress(String formattedAddress) {
+        this.formattedAddress = formattedAddress;
+    }
+
+    public Boolean getClearMapLocation() {
+        return clearMapLocation;
+    }
+
+    public void setClearMapLocation(Boolean clearMapLocation) {
+        this.clearMapLocation = clearMapLocation;
+    }
+
+    @JsonIgnore
+    @AssertTrue(message = "Latitude must be between -90 and 90")
+    public boolean isLatitudeInRange() {
+        return latitude == null || (!Double.isNaN(latitude) && !Double.isInfinite(latitude) && latitude >= -90.0 && latitude <= 90.0);
+    }
+
+    @JsonIgnore
+    @AssertTrue(message = "Longitude must be between -180 and 180")
+    public boolean isLongitudeInRange() {
+        return longitude == null || (!Double.isNaN(longitude) && !Double.isInfinite(longitude) && longitude >= -180.0 && longitude <= 180.0);
+    }
+
+    @JsonIgnore
+    @AssertTrue(message = "Both latitude and longitude must be provided together")
+    public boolean isCoordinatePairComplete() {
+        return (latitude == null && longitude == null) || (latitude != null && longitude != null);
     }
 }

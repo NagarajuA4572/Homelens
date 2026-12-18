@@ -4,6 +4,9 @@ import { useAuth } from '../context/AuthContext';
 import { propertyService } from '../services/propertyService';
 import { inquiryService } from '../services/inquiryService';
 import { resolveImageUrl, FALLBACK_PROPERTY_IMAGE } from '../services/api';
+import GoogleMapsLocationModal from '../components/GoogleMapsLocationModal';
+import AddressLocationSection from '../components/AddressLocationSection';
+import { isValidCoordinates } from '../utils/googleMapsLoader';
 
 export default function OwnerDashboardPage() {
   const { user, isAuthenticated, isOwner } = useAuth();
@@ -43,6 +46,10 @@ export default function OwnerDashboardPage() {
     city: '',
     state: '',
     postalCode: '',
+    latitude: null,
+    longitude: null,
+    googlePlaceId: '',
+    formattedAddress: '',
   };
 
   const [formData, setFormData] = useState(initialForm);
@@ -51,6 +58,12 @@ export default function OwnerDashboardPage() {
   const [editingProperty, setEditingProperty] = useState(null);
   const [editFormData, setEditFormData] = useState(null);
   const [updatingProperty, setUpdatingProperty] = useState(false);
+
+  // Google Maps location modal & address consistency state
+  const [mapModalTarget, setMapModalTarget] = useState(null); // 'create' | 'edit' | null
+  const [mapModalInitialSearch, setMapModalInitialSearch] = useState('');
+  const [createAddressMismatch, setCreateAddressMismatch] = useState(false);
+  const [editAddressMismatch, setEditAddressMismatch] = useState(false);
 
   // Photo management state
   const [managingPhotosProperty, setManagingPhotosProperty] = useState(null);
@@ -151,6 +164,32 @@ export default function OwnerDashboardPage() {
     }
   };
 
+  const buildPropertyPayload = (source, includeClearFlag = false) => {
+    const hasCoords = isValidCoordinates(source.latitude, source.longitude);
+    const payload = {
+      ...source,
+      monthlyRent: parseFloat(source.monthlyRent),
+      electricityCharges: parseFloat(source.electricityCharges || '0'),
+      waterCharges: parseFloat(source.waterCharges || '0'),
+      bedrooms: parseInt(source.bedrooms, 10),
+      bathrooms: parseInt(source.bathrooms, 10),
+      areaSqft: source.areaSqft ? parseFloat(source.areaSqft) : null,
+      distanceHospitalKm: source.distanceHospitalKm ? parseFloat(source.distanceHospitalKm) : null,
+      distanceCollegeKm: source.distanceCollegeKm ? parseFloat(source.distanceCollegeKm) : null,
+      distanceSchoolKm: source.distanceSchoolKm ? parseFloat(source.distanceSchoolKm) : null,
+      distanceMetroKm: source.distanceMetroKm ? parseFloat(source.distanceMetroKm) : null,
+      distanceBusStopKm: source.distanceBusStopKm ? parseFloat(source.distanceBusStopKm) : null,
+      latitude: hasCoords ? Number(source.latitude) : null,
+      longitude: hasCoords ? Number(source.longitude) : null,
+      googlePlaceId: hasCoords && source.googlePlaceId ? source.googlePlaceId : null,
+      formattedAddress: hasCoords && source.formattedAddress ? source.formattedAddress : null,
+    };
+    if (includeClearFlag) {
+      payload.clearMapLocation = Boolean(source.clearMapLocation);
+    }
+    return payload;
+  };
+
   const handleCreateSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
@@ -158,24 +197,11 @@ export default function OwnerDashboardPage() {
     setMsg('');
 
     try {
-      const payload = {
-        ...formData,
-        monthlyRent: parseFloat(formData.monthlyRent),
-        electricityCharges: parseFloat(formData.electricityCharges || '0'),
-        waterCharges: parseFloat(formData.waterCharges || '0'),
-        bedrooms: parseInt(formData.bedrooms, 10),
-        bathrooms: parseInt(formData.bathrooms, 10),
-        areaSqft: formData.areaSqft ? parseFloat(formData.areaSqft) : null,
-        distanceHospitalKm: formData.distanceHospitalKm ? parseFloat(formData.distanceHospitalKm) : null,
-        distanceCollegeKm: formData.distanceCollegeKm ? parseFloat(formData.distanceCollegeKm) : null,
-        distanceSchoolKm: formData.distanceSchoolKm ? parseFloat(formData.distanceSchoolKm) : null,
-        distanceMetroKm: formData.distanceMetroKm ? parseFloat(formData.distanceMetroKm) : null,
-        distanceBusStopKm: formData.distanceBusStopKm ? parseFloat(formData.distanceBusStopKm) : null,
-      };
-
+      const payload = buildPropertyPayload(formData, false);
       const created = await propertyService.createProperty(payload);
       setMsg(`Property "${created.title}" successfully registered!`);
       setFormData(initialForm);
+      setCreateAddressMismatch(false);
       setActiveTab('my-properties');
     } catch (err) {
       setError(err.response?.data?.message || 'Could not register property.');
@@ -212,7 +238,96 @@ export default function OwnerDashboardPage() {
       city: prop.city || '',
       state: prop.state || '',
       postalCode: prop.postalCode || '',
+      latitude: prop.latitude ?? null,
+      longitude: prop.longitude ?? null,
+      googlePlaceId: prop.googlePlaceId || '',
+      formattedAddress: prop.formattedAddress || '',
+      clearMapLocation: false,
     });
+    setEditAddressMismatch(false);
+  };
+
+  const handleAddressFieldChange = (target, field, value) => {
+    if (target === 'create') {
+      setFormData((prev) => {
+        if (isValidCoordinates(prev.latitude, prev.longitude)) {
+          setCreateAddressMismatch(true);
+        }
+        return { ...prev, [field]: value };
+      });
+    } else if (target === 'edit') {
+      setEditFormData((prev) => {
+        if (prev && isValidCoordinates(prev.latitude, prev.longitude)) {
+          setEditAddressMismatch(true);
+        }
+        return prev ? { ...prev, [field]: value } : prev;
+      });
+    }
+  };
+
+  const handleOpenMapModal = (target, initialQuery = '') => {
+    setMapModalTarget(target);
+    setMapModalInitialSearch(initialQuery || '');
+  };
+
+  const applyLocationToState = (prev, locationData, overwriteExisting) => {
+    const pickField = (currentVal, incomingVal) => {
+      if (overwriteExisting) {
+        return incomingVal || currentVal || '';
+      }
+      return currentVal && currentVal.trim().length > 0 ? currentVal : incomingVal || '';
+    };
+
+    return {
+      ...prev,
+      address: pickField(prev.address, locationData.suggestedAddress),
+      city: pickField(prev.city, locationData.city),
+      state: pickField(prev.state, locationData.state),
+      postalCode: pickField(prev.postalCode, locationData.postalCode),
+      latitude: locationData.latitude,
+      longitude: locationData.longitude,
+      googlePlaceId: locationData.googlePlaceId || '',
+      formattedAddress: locationData.formattedAddress || '',
+      clearMapLocation: false,
+    };
+  };
+
+  const handleConfirmMapLocation = (locationData, { overwriteExisting }) => {
+    if (mapModalTarget === 'create') {
+      setFormData((prev) => applyLocationToState(prev, locationData, overwriteExisting));
+      setCreateAddressMismatch(false);
+    } else if (mapModalTarget === 'edit') {
+      setEditFormData((prev) => (prev ? applyLocationToState(prev, locationData, overwriteExisting) : prev));
+      setEditAddressMismatch(false);
+    }
+    setMapModalTarget(null);
+  };
+
+  const handleRemoveMapLocation = (target) => {
+    if (target === 'create') {
+      setFormData((prev) => ({
+        ...prev,
+        latitude: null,
+        longitude: null,
+        googlePlaceId: '',
+        formattedAddress: '',
+      }));
+      setCreateAddressMismatch(false);
+    } else if (target === 'edit') {
+      setEditFormData((prev) =>
+        prev
+          ? {
+              ...prev,
+              latitude: null,
+              longitude: null,
+              googlePlaceId: '',
+              formattedAddress: '',
+              clearMapLocation: true,
+            }
+          : prev
+      );
+      setEditAddressMismatch(false);
+    }
   };
 
   const handleEditSubmit = async (e) => {
@@ -222,21 +337,7 @@ export default function OwnerDashboardPage() {
     setUpdatingProperty(true);
     setError('');
     try {
-      const payload = {
-        ...editFormData,
-        monthlyRent: parseFloat(editFormData.monthlyRent),
-        electricityCharges: parseFloat(editFormData.electricityCharges || '0'),
-        waterCharges: parseFloat(editFormData.waterCharges || '0'),
-        bedrooms: parseInt(editFormData.bedrooms, 10),
-        bathrooms: parseInt(editFormData.bathrooms, 10),
-        areaSqft: editFormData.areaSqft ? parseFloat(editFormData.areaSqft) : null,
-        distanceHospitalKm: editFormData.distanceHospitalKm ? parseFloat(editFormData.distanceHospitalKm) : null,
-        distanceCollegeKm: editFormData.distanceCollegeKm ? parseFloat(editFormData.distanceCollegeKm) : null,
-        distanceSchoolKm: editFormData.distanceSchoolKm ? parseFloat(editFormData.distanceSchoolKm) : null,
-        distanceMetroKm: editFormData.distanceMetroKm ? parseFloat(editFormData.distanceMetroKm) : null,
-        distanceBusStopKm: editFormData.distanceBusStopKm ? parseFloat(editFormData.distanceBusStopKm) : null,
-      };
-
+      const payload = buildPropertyPayload(editFormData, true);
       await propertyService.updateProperty(editingProperty.id, payload);
       setMsg(`Property "${payload.title}" updated successfully!`);
       setEditingProperty(null);
@@ -812,47 +913,16 @@ export default function OwnerDashboardPage() {
                 </div>
               </div>
 
-              {/* Address */}
-              <div className="form-section-card">
-                <h3>5. Address</h3>
-                <div className="form-grid-2">
-                  <div className="form-group full-span">
-                    <label>Address *</label>
-                    <input
-                      type="text"
-                      required
-                      value={editFormData.address}
-                      onChange={(e) => setEditFormData({ ...editFormData, address: e.target.value })}
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label>City *</label>
-                    <input
-                      type="text"
-                      required
-                      value={editFormData.city}
-                      onChange={(e) => setEditFormData({ ...editFormData, city: e.target.value })}
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label>State *</label>
-                    <input
-                      type="text"
-                      required
-                      value={editFormData.state}
-                      onChange={(e) => setEditFormData({ ...editFormData, state: e.target.value })}
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label>Postal Code</label>
-                    <input
-                      type="text"
-                      value={editFormData.postalCode}
-                      onChange={(e) => setEditFormData({ ...editFormData, postalCode: e.target.value })}
-                    />
-                  </div>
-                </div>
-              </div>
+              {/* Address & Google Maps Pin */}
+              <AddressLocationSection
+                title="5. Location & Address"
+                values={editFormData}
+                onFieldChange={(field, val) => handleAddressFieldChange('edit', field, val)}
+                onOpenMapModal={(initialQuery) => handleOpenMapModal('edit', initialQuery)}
+                onRemoveMapLocation={() => handleRemoveMapLocation('edit')}
+                addressMismatch={editAddressMismatch}
+                onRetainCoordinates={() => setEditAddressMismatch(false)}
+              />
 
               <div className="form-actions-row">
                 <button type="submit" className="primary-button" disabled={updatingProperty}>
@@ -1113,53 +1183,15 @@ export default function OwnerDashboardPage() {
             </div>
 
             {/* Location & Address */}
-            <div className="form-section-card">
-              <h3>5. Location & Complete Address</h3>
-              <div className="form-grid-2">
-                <div className="form-group full-span">
-                  <label>Complete Street Address *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="House/Flat No., Building Name, Street, Landmark"
-                    value={formData.address}
-                    onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label>City *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Bengaluru"
-                    value={formData.city}
-                    onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label>State *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Karnataka"
-                    value={formData.state}
-                    onChange={(e) => setFormData({ ...formData, state: e.target.value })}
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label>PIN / Postal Code</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. 560001"
-                    value={formData.postalCode}
-                    onChange={(e) => setFormData({ ...formData, postalCode: e.target.value })}
-                  />
-                </div>
-              </div>
-            </div>
+            <AddressLocationSection
+              title="5. Location & Complete Address"
+              values={formData}
+              onFieldChange={(field, val) => handleAddressFieldChange('create', field, val)}
+              onOpenMapModal={(initialQuery) => handleOpenMapModal('create', initialQuery)}
+              onRemoveMapLocation={() => handleRemoveMapLocation('create')}
+              addressMismatch={createAddressMismatch}
+              onRetainCoordinates={() => setCreateAddressMismatch(false)}
+            />
 
             <div className="form-actions-row">
               <button type="submit" className="primary-button submit-listing-btn" disabled={loading}>
@@ -1257,6 +1289,30 @@ export default function OwnerDashboardPage() {
           )}
         </section>
       )}
+      {/* Google Maps Location Picker Modal */}
+      <GoogleMapsLocationModal
+        isOpen={Boolean(mapModalTarget)}
+        onClose={() => setMapModalTarget(null)}
+        onConfirm={handleConfirmMapLocation}
+        initialLatitude={mapModalTarget === 'edit' ? editFormData?.latitude : formData.latitude}
+        initialLongitude={mapModalTarget === 'edit' ? editFormData?.longitude : formData.longitude}
+        initialSearchText={mapModalInitialSearch}
+        existingAddress={
+          mapModalTarget === 'edit'
+            ? {
+                address: editFormData?.address || '',
+                city: editFormData?.city || '',
+                state: editFormData?.state || '',
+                postalCode: editFormData?.postalCode || '',
+              }
+            : {
+                address: formData.address,
+                city: formData.city,
+                state: formData.state,
+                postalCode: formData.postalCode,
+              }
+        }
+      />
     </main>
   );
 }

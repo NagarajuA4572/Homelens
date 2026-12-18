@@ -102,6 +102,12 @@ public class Property {
 
     private Double longitude;
 
+    @Column(length = 255)
+    private String googlePlaceId;
+
+    @Column(length = 500)
+    private String formattedAddress;
+
     // Relationship: Agent / Property Owner
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "agent_id")
@@ -461,6 +467,22 @@ public class Property {
         this.longitude = longitude;
     }
 
+    public String getGooglePlaceId() {
+        return googlePlaceId;
+    }
+
+    public void setGooglePlaceId(String googlePlaceId) {
+        this.googlePlaceId = googlePlaceId;
+    }
+
+    public String getFormattedAddress() {
+        return formattedAddress;
+    }
+
+    public void setFormattedAddress(String formattedAddress) {
+        this.formattedAddress = formattedAddress;
+    }
+
     public User getAgent() {
         return agent;
     }
@@ -527,6 +549,8 @@ public class Property {
         private String postalCode;
         private Double latitude;
         private Double longitude;
+        private String googlePlaceId;
+        private String formattedAddress;
         private User agent;
 
         public Builder id(Long id) {
@@ -669,6 +693,16 @@ public class Property {
             return this;
         }
 
+        public Builder googlePlaceId(String googlePlaceId) {
+            this.googlePlaceId = googlePlaceId;
+            return this;
+        }
+
+        public Builder formattedAddress(String formattedAddress) {
+            this.formattedAddress = formattedAddress;
+            return this;
+        }
+
         public Builder agent(User agent) {
             this.agent = agent;
             return this;
@@ -686,11 +720,14 @@ public class Property {
             if (this.price == null) {
                 this.price = this.monthlyRent;
             }
-            return new Property(id, title, description, price, monthlyRent, bhkType, propertyType,
+            Property property = new Property(id, title, description, price, monthlyRent, bhkType, propertyType,
                     listingType, status, bedrooms, bathrooms, areaSqft, familyAllowed, singleAllowed,
                     electricityCharges, waterCharges, waterAvailability, distanceHospitalKm,
                     distanceCollegeKm, distanceSchoolKm, distanceMetroKm, distanceBusStopKm,
                     address, city, state, postalCode, latitude, longitude, agent);
+            property.setGooglePlaceId(googlePlaceId);
+            property.setFormattedAddress(formattedAddress);
+            return property;
         }
     }
 }

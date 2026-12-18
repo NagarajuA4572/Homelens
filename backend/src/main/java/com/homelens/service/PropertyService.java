@@ -65,6 +65,8 @@ public class PropertyService {
         User owner = userRepository.findByEmail(ownerEmail.toLowerCase().trim())
                 .orElseThrow(() -> new UsernameNotFoundException("User not found with email: " + ownerEmail));
 
+        validateCoordinates(request.getLatitude(), request.getLongitude());
+
         BigDecimal rent = request.getMonthlyRent() != null ? request.getMonthlyRent() : BigDecimal.ZERO;
         BigDecimal electricity = request.getElectricityCharges() != null ? request.getElectricityCharges() : BigDecimal.ZERO;
         BigDecimal water = request.getWaterCharges() != null ? request.getWaterCharges() : BigDecimal.ZERO;
@@ -94,9 +96,11 @@ public class PropertyService {
                 .address(request.getAddress().trim())
                 .city(request.getCity().trim())
                 .state(request.getState().trim())
-                .postalCode(request.getPostalCode())
+                .postalCode(trimToNull(request.getPostalCode()))
                 .latitude(request.getLatitude())
                 .longitude(request.getLongitude())
+                .googlePlaceId(trimToNull(request.getGooglePlaceId()))
+                .formattedAddress(trimToNull(request.getFormattedAddress()))
                 .owner(owner)
                 .build();
 
@@ -196,13 +200,25 @@ public class PropertyService {
             property.setState(request.getState().trim());
         }
         if (request.getPostalCode() != null) {
-            property.setPostalCode(request.getPostalCode());
+            property.setPostalCode(trimToNull(request.getPostalCode()));
         }
-        if (request.getLatitude() != null) {
-            property.setLatitude(request.getLatitude());
-        }
-        if (request.getLongitude() != null) {
-            property.setLongitude(request.getLongitude());
+        if (Boolean.TRUE.equals(request.getClearMapLocation())) {
+            property.setLatitude(null);
+            property.setLongitude(null);
+            property.setGooglePlaceId(null);
+            property.setFormattedAddress(null);
+        } else {
+            validateCoordinates(request.getLatitude(), request.getLongitude());
+            if (request.getLatitude() != null && request.getLongitude() != null) {
+                property.setLatitude(request.getLatitude());
+                property.setLongitude(request.getLongitude());
+            }
+            if (request.getGooglePlaceId() != null) {
+                property.setGooglePlaceId(trimToNull(request.getGooglePlaceId()));
+            }
+            if (request.getFormattedAddress() != null) {
+                property.setFormattedAddress(trimToNull(request.getFormattedAddress()));
+            }
         }
 
         Property updated = propertyRepository.save(property);
@@ -305,6 +321,29 @@ public class PropertyService {
 
         Property saved = propertyRepository.saveAndFlush(property);
         return PropertyResponse.fromEntity(saved);
+    }
+
+    private void validateCoordinates(Double latitude, Double longitude) {
+        if (latitude == null && longitude == null) {
+            return;
+        }
+        if (latitude == null || longitude == null) {
+            throw new IllegalArgumentException("Both latitude and longitude must be provided together.");
+        }
+        if (Double.isNaN(latitude) || Double.isInfinite(latitude) || latitude < -90.0 || latitude > 90.0) {
+            throw new IllegalArgumentException("Latitude must be between -90 and 90.");
+        }
+        if (Double.isNaN(longitude) || Double.isInfinite(longitude) || longitude < -180.0 || longitude > 180.0) {
+            throw new IllegalArgumentException("Longitude must be between -180 and 180.");
+        }
+    }
+
+    private String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private void verifyOwnershipOrAdmin(Property property, String userEmail) {

@@ -41,6 +41,8 @@ public class PropertyResponse {
     private String postalCode;
     private Double latitude;
     private Double longitude;
+    private String googlePlaceId;
+    private String formattedAddress;
     private AgentSummaryResponse owner;
     private List<PropertyImageResponse> images = new ArrayList<>();
     private Instant createdAt;
@@ -84,6 +86,8 @@ public class PropertyResponse {
         response.setPostalCode(property.getPostalCode());
         response.setLatitude(property.getLatitude());
         response.setLongitude(property.getLongitude());
+        response.setGooglePlaceId(property.getGooglePlaceId());
+        response.setFormattedAddress(property.getFormattedAddress());
         response.setCreatedAt(property.getCreatedAt());
         response.setUpdatedAt(property.getUpdatedAt());
 
@@ -342,6 +346,22 @@ public class PropertyResponse {
 
     public void setLongitude(Double longitude) {
         this.longitude = longitude;
+    }
+
+    public String getGooglePlaceId() {
+        return googlePlaceId;
+    }
+
+    public void setGooglePlaceId(String googlePlaceId) {
+        this.googlePlaceId = googlePlaceId;
+    }
+
+    public String getFormattedAddress() {
+        return formattedAddress;
+    }
+
+    public void setFormattedAddress(String formattedAddress) {
+        this.formattedAddress = formattedAddress;
     }
 
     public AgentSummaryResponse getOwner() {

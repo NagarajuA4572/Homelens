@@ -4,6 +4,7 @@ import { propertyService } from '../services/propertyService';
 import { inquiryService } from '../services/inquiryService';
 import { useAuth } from '../context/AuthContext';
 import { resolveImageUrl, FALLBACK_PROPERTY_IMAGE } from '../services/api';
+import { buildGoogleMapsUrl, isValidCoordinates } from '../utils/googleMapsLoader';
 
 export default function PropertyDetailPage() {
   const { id } = useParams();
@@ -169,7 +170,19 @@ export default function PropertyDetailPage() {
             </span>
           </div>
           <h1>{property.title}</h1>
-          <p className="detail-address">📍 {property.address}, {property.city}, {property.state} {property.postalCode}</p>
+          <div className="detail-address-row">
+            <p className="detail-address">📍 {property.address}, {property.city}, {property.state} {property.postalCode}</p>
+            {isValidCoordinates(property.latitude, property.longitude) && (
+              <a
+                href={buildGoogleMapsUrl(property.latitude, property.longitude)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="see-in-map-btn"
+              >
+                🗺️ See This in Map
+              </a>
+            )}
+          </div>
         </div>
 
         <div className="detail-header-right">

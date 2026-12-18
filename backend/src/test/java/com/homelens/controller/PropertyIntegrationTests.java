@@ -30,6 +30,7 @@ import com.homelens.model.Role;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -240,5 +241,115 @@ class PropertyIntegrationTests {
         mockMvc.perform(delete("/api/inquiries/" + inquiryId)
                         .header("Authorization", "Bearer " + ownerToken))
                 .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void testGoogleMapsLocationPersistenceValidationAndClearing() throws Exception {
+        String ownerToken = registerAndGetToken("maps.owner@homelens.com", Role.ROLE_OWNER);
+
+        // 1. Reject out-of-range latitude
+        CreatePropertyRequest invalidLatReq = new CreatePropertyRequest();
+        invalidLatReq.setTitle("Invalid Lat Flat");
+        invalidLatReq.setMonthlyRent(new BigDecimal("25000.00"));
+        invalidLatReq.setBhkType("2 BHK");
+        invalidLatReq.setPropertyType(PropertyType.GATED_COMMUNITY);
+        invalidLatReq.setAddress("12 MG Road");
+        invalidLatReq.setCity("Bengaluru");
+        invalidLatReq.setState("Karnataka");
+        invalidLatReq.setLatitude(95.0);
+        invalidLatReq.setLongitude(77.5946);
+
+        mockMvc.perform(post("/api/properties")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(invalidLatReq)))
+                .andExpect(status().isBadRequest());
+
+        // 2. Reject out-of-range longitude
+        invalidLatReq.setLatitude(12.9716);
+        invalidLatReq.setLongitude(-185.0);
+
+        mockMvc.perform(post("/api/properties")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(invalidLatReq)))
+                .andExpect(status().isBadRequest());
+
+        // 3. Reject incomplete coordinate pair (latitude without longitude)
+        invalidLatReq.setLatitude(12.9716);
+        invalidLatReq.setLongitude(null);
+
+        mockMvc.perform(post("/api/properties")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(invalidLatReq)))
+                .andExpect(status().isBadRequest());
+
+        // 4. Create property with valid Google Maps coordinates and metadata
+        CreatePropertyRequest validMapReq = new CreatePropertyRequest();
+        validMapReq.setTitle("Indiranagar Corner Residence");
+        validMapReq.setMonthlyRent(new BigDecimal("42000.00"));
+        validMapReq.setBhkType("2 BHK");
+        validMapReq.setPropertyType(PropertyType.INDIVIDUAL_HOUSE);
+        validMapReq.setAddress("100 Feet Road, Indiranagar");
+        validMapReq.setCity("Bengaluru");
+        validMapReq.setState("Karnataka");
+        validMapReq.setPostalCode("560038");
+        validMapReq.setLatitude(12.978369);
+        validMapReq.setLongitude(77.640836);
+        validMapReq.setGooglePlaceId("ChIJbU60yXAWrjsR4E9-UejD3_g");
+        validMapReq.setFormattedAddress("100 Feet Rd, Indiranagar, Bengaluru, Karnataka 560038, India");
+
+        MvcResult createdResult = mockMvc.perform(post("/api/properties")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(validMapReq)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.latitude").value(12.978369))
+                .andExpect(jsonPath("$.longitude").value(77.640836))
+                .andExpect(jsonPath("$.googlePlaceId").value("ChIJbU60yXAWrjsR4E9-UejD3_g"))
+                .andExpect(jsonPath("$.formattedAddress").value("100 Feet Rd, Indiranagar, Bengaluru, Karnataka 560038, India"))
+                .andReturn();
+
+        Long propId = objectMapper.readTree(createdResult.getResponse().getContentAsString()).get("id").asLong();
+
+        // 5. Verify search by city/keyword still finds the map-pinned property
+        mockMvc.perform(get("/api/properties")
+                        .param("city", "Bengaluru")
+                        .param("query", "Indiranagar"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(greaterThanOrEqualTo(1))))
+                .andExpect(jsonPath("$.content[0].latitude").value(12.978369));
+
+        // 6. Update coordinates
+        UpdatePropertyRequest updateCoordsReq = new UpdatePropertyRequest();
+        updateCoordsReq.setLatitude(12.971599);
+        updateCoordsReq.setLongitude(77.594566);
+        updateCoordsReq.setGooglePlaceId("ChIJbU60Updated");
+        updateCoordsReq.setFormattedAddress("MG Road, Bengaluru, Karnataka 560001, India");
+
+        mockMvc.perform(put("/api/properties/" + propId)
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(updateCoordsReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.latitude").value(12.971599))
+                .andExpect(jsonPath("$.longitude").value(77.594566))
+                .andExpect(jsonPath("$.googlePlaceId").value("ChIJbU60Updated"));
+
+        // 7. Clear map location while keeping manual address intact
+        UpdatePropertyRequest clearMapReq = new UpdatePropertyRequest();
+        clearMapReq.setClearMapLocation(true);
+
+        mockMvc.perform(put("/api/properties/" + propId)
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(clearMapReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.latitude").value(nullValue()))
+                .andExpect(jsonPath("$.longitude").value(nullValue()))
+                .andExpect(jsonPath("$.googlePlaceId").value(nullValue()))
+                .andExpect(jsonPath("$.formattedAddress").value(nullValue()))
+                .andExpect(jsonPath("$.address").value("100 Feet Road, Indiranagar"));
     }
 }
